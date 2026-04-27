@@ -1,0 +1,95 @@
+%%writefile PR_04_V2.cu
+#include <iostream>
+#include <cuda_runtime.h>
+#include <cstdlib> // For rand()
+#include <ctime>   // For time()
+
+// The Kernel that runs on the GPU
+__global__ void vectorAdd(int *A, int *B, int *C, int N) {
+    int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i < N) {
+        C[i] = A[i] + B[i];
+    }
+}
+
+int main() {
+    int N;
+    std::cout << "Enter the size for large vectors (e.g., 1000000): ";
+    if (!(std::cin >> N)) return 0;
+
+    size_t size = N * sizeof(int);
+
+    // Step 1: Allocate memory on Host (CPU)
+    int *h_A = (int *)malloc(size);
+    int *h_B = (int *)malloc(size);
+    int *h_C = (int *)malloc(size);
+
+    // Step 2: Initialize vectors with Random Numbers
+    srand(time(0));
+    for (int i = 0; i < N; i++) {
+        h_A[i] = rand() % 100; // Random number between 0-99
+        h_B[i] = rand() % 100;
+    }
+
+    // Step 3: Allocate memory on Device (GPU)
+    int *d_A, *d_B, *d_C;
+    cudaMalloc(&d_A, size);
+    cudaMalloc(&d_B, size);
+    cudaMalloc(&d_C, size);
+
+    // Step 4: Copy data from Host to Device
+    cudaMemcpy(d_A, h_A, size, cudaMemcpyHostToDevice);
+    cudaMemcpy(d_B, h_B, size, cudaMemcpyHostToDevice);
+
+    // Step 5: Launch Kernel with appropriate blocks and threads
+    int threadsPerBlock = 256;
+    int blocksPerGrid = (N + threadsPerBlock - 1) / threadsPerBlock;
+    vectorAdd<<<blocksPerGrid, threadsPerBlock>>>(d_A, d_B, d_C, N);
+
+    // Step 6: Copy result back to Host
+    cudaMemcpy(h_C, d_C, size, cudaMemcpyDeviceToHost);
+
+    // Displaying a small sample of the large result
+    std::cout << "\n--- Vector Addition Complete ---" << std::endl;
+    std::cout << "First 5 results: " << std::endl;
+    for (int i = 0; i < 5; i++) {
+        std::cout << h_A[i] << " + " << h_B[i] << " = " << h_C[i] << std::endl;
+    }
+
+    std::cout << "..." << std::endl;
+
+    std::cout << "Last 5 results: " << std::endl;
+    for (int i = N - 5; i < N; i++) {
+        std::cout << h_A[i] << " + " << h_B[i] << " = " << h_C[i] << std::endl;
+    }
+
+    // Step 7 & 8: Cleanup memory
+    cudaFree(d_A); cudaFree(d_B); cudaFree(d_C);
+    free(h_A); free(h_B); free(h_C);
+
+    return 0;
+}
+
+
+
+!nvcc -o PR_04_V2 PR_04_V2.cu
+
+!./PR_04_V2
+
+
+Enter the size for large vectors (e.g., 1000000): 500
+
+--- Vector Addition Complete ---
+First 5 results: 
+14 + 51 = 65
+22 + 55 = 77
+75 + 59 = 134
+91 + 60 = 151
+83 + 11 = 94
+...
+Last 5 results: 
+51 + 77 = 128
+49 + 19 = 68
+60 + 78 = 138
+69 + 42 = 111
+70 + 72 = 142
